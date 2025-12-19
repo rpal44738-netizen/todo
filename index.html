@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Sticky Todo</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #f9fafb;
+            --card: #ffffff;
+            --text: #111827;
+            --pinned: #fffbeb;
+            --pinned-border: #f59e0b;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            background-color: var(--bg); 
+            color: var(--text); 
+            margin: 0; 
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Container Layout */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            height: 100%;
+        }
+
+        /* Header */
+        .header { 
+            padding: 1rem 2rem;
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            border-bottom: 1px solid #e5e7eb;
+            background: white;
+        }
+
+        /* Auth Screen (Overlay) */
+        #auth-container {
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .auth-card {
+            background: white;
+            padding: 2.5rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        /* Todo List Area */
+        #todo-list-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-bottom: 120px; /* Space for input box */
+        }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+
+        .todo-item { 
+            background: white; 
+            border: 1px solid #e5e7eb; 
+            padding: 16px; 
+            border-radius: 12px; 
+            display: flex; 
+            align-items: flex-start;
+            gap: 15px;
+            transition: transform 0.1s;
+        }
+        
+        .todo-content { 
+            white-space: pre-wrap; 
+            word-break: break-word; 
+            flex: 1; 
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .todo-item.pinned { 
+            background-color: var(--pinned); 
+            border-color: var(--pinned-border); 
+        }
+
+        /* ChatGPT Style Input Box */
+        .input-wrapper {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(transparent, var(--bg) 20%);
+            padding: 20px;
+        }
+
+        .input-box-container {
+            max-width: 760px;
+            margin: 0 auto;
+            background: white;
+            border: 1px solid #d1d5db;
+            border-radius: 16px;
+            padding: 10px 14px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        textarea {
+            flex: 1;
+            border: none;
+            outline: none;
+            resize: none;
+            padding: 8px 0;
+            font-family: inherit;
+            font-size: 1rem;
+            max-height: 200px;
+            min-height: 24px;
+        }
+
+        #add-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-bottom: 2px;
+        }
+
+        #add-btn:disabled { background: #cbd5e1; }
+
+        .actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .icon-btn { background: none; border: none; cursor: pointer; color: #9ca3af; padding: 5px; border-radius: 6px; }
+        .icon-btn:hover { background: #f3f4f6; color: var(--text); }
+        .pin-active { color: var(--pinned-border) !important; }
+
+        /* Loader */
+        .loader-dot { width: 8px; height: 8px; background: white; border-radius: 50%; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body>
+
+    <div id="auth-container">
+        <div class="auth-card">
+            <h1 id="auth-title" style="margin-bottom: 20px; text-align: center;">Login</h1>
+            <form id="auth-form" style="display: flex; flex-direction: column; gap: 12px;">
+                <input type="email" id="email" placeholder="Email" required style="padding: 12px; border: 1px solid #ddd; border-radius: 8px;">
+                <input type="password" id="password" placeholder="Password" required style="padding: 12px; border: 1px solid #ddd; border-radius: 8px;">
+                <button type="submit" id="auth-btn" style="padding: 12px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Sign In</button>
+            </form>
+            <p id="toggle-auth" style="text-align: center; font-size: 0.85rem; margin-top: 15px; cursor: pointer; color: #666;">Don't have an account? Sign Up</p>
+            <p id="auth-error" style="color: #ef4444; text-align: center; font-size: 0.85rem; margin-top: 10px;"></p>
+        </div>
+    </div>
+
+    <div id="app-interface" class="app-container">
+        <header class="header">
+            <h2 style="font-size: 1.2rem; margin: 0;">My Notes</h2>
+            <button id="logout-btn" style="background: none; border: 1px solid #ef4444; color: #ef4444; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">Logout</button>
+        </header>
+
+        <div id="todo-list-container">
+            <div id="loading" style="text-align: center; color: #9ca3af; display: none;">Syncing with cloud...</div>
+            <ul id="todo-list"></ul>
+        </div>
+
+        <div class="input-wrapper">
+            <div class="input-box-container">
+                <textarea id="todo-input" placeholder="Message My Notes..." rows="1"></textarea>
+                <button id="add-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, orderBy, onSnapshot, updateDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // Your Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyBgSdeRDABE-xhItHCFOeo_unhLIQY-XUE",
+            authDomain: "jaipurart-e10ef.firebaseapp.com",
+            projectId: "jaipurart-e10ef",
+            storageBucket: "jaipurart-e10ef.firebasestorage.app",
+            messagingSenderId: "1009757279044",
+            appId: "1:1009757279044:web:db10c92de072738d707d11"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Elements
+        const authContainer = document.getElementById('auth-container');
+        const appInterface = document.getElementById('app-interface');
+        const authBtn = document.getElementById('auth-btn');
+        const todoInput = document.getElementById('todo-input');
+        const addBtn = document.getElementById('add-btn');
+        const todoList = document.getElementById('todo-list');
+        const loading = document.getElementById('loading');
+
+        let isLogin = true;
+        let currentUser = null;
+        let unsubscribe = null;
+
+        // --- Layout Logic: Auto-resize Textarea ---
+        todoInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+
+        // --- Auth Logic ---
+        document.getElementById('toggle-auth').addEventListener('click', () => {
+            isLogin = !isLogin;
+            authBtn.innerText = isLogin ? "Sign In" : "Create Account";
+            document.getElementById('auth-title').innerText = isLogin ? "Login" : "Sign Up";
+        });
+
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            authBtn.disabled = true;
+            authBtn.innerText = "Processing...";
+            try {
+                const email = document.getElementById('email').value;
+                const pass = document.getElementById('password').value;
+                if(isLogin) await signInWithEmailAndPassword(auth, email, pass);
+                else await createUserWithEmailAndPassword(auth, email, pass);
+            } catch (err) {
+                document.getElementById('auth-error').innerText = err.message;
+                authBtn.disabled = false;
+                authBtn.innerText = isLogin ? "Sign In" : "Create Account";
+            }
+        });
+
+        onAuthStateChanged(auth, user => {
+            if(user) {
+                currentUser = user;
+                authContainer.style.display = 'none';
+                loadTodos(user.uid);
+            } else {
+                authContainer.style.display = 'flex';
+                if(unsubscribe) unsubscribe();
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+
+        // --- Todo Logic ---
+        async function saveTodo() {
+            const text = todoInput.value.trim();
+            if(!text || !currentUser) return;
+
+            addBtn.disabled = true;
+            addBtn.innerHTML = '<div class="loader-dot"></div>';
+
+            try {
+                await addDoc(collection(db, "todos"), {
+                    text,
+                    uid: currentUser.uid,
+                    isPinned: false,
+                    createdAt: serverTimestamp()
+                });
+                todoInput.value = "";
+                todoInput.style.height = 'auto';
+            } catch (e) { console.error(e); }
+            finally {
+                addBtn.disabled = false;
+                addBtn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+            }
+        }
+
+        addBtn.addEventListener('click', saveTodo);
+        todoInput.addEventListener('keydown', (e) => {
+            if(e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                saveTodo();
+            }
+        });
+
+        function loadTodos(uid) {
+            loading.style.display = 'block';
+            const q = query(collection(db, "todos"), where("uid", "==", uid), orderBy("isPinned", "desc"), orderBy("createdAt", "desc"));
+            
+            unsubscribe = onSnapshot(q, (snap) => {
+                loading.style.display = 'none';
+                todoList.innerHTML = "";
+                snap.forEach(docSnap => {
+                    const data = docSnap.data();
+                    const li = document.createElement('li');
+                    li.className = `todo-item ${data.isPinned ? 'pinned' : ''}`;
+                    li.innerHTML = `
+                        <div class="todo-content">${data.text}</div>
+                        <div class="actions">
+                            <button class="icon-btn ${data.isPinned ? 'pin-active' : ''}" onclick="window.togglePin('${docSnap.id}', ${data.isPinned})">★</button>
+                            <button class="icon-btn" onclick="window.deleteNote('${docSnap.id}')">🗑️</button>
+                        </div>
+                    `;
+                    todoList.appendChild(li);
+                });
+            });
+        }
+
+        window.togglePin = async (id, status) => {
+            await updateDoc(doc(db, "todos", id), { isPinned: !status });
+        };
+
+        window.deleteNote = async (id) => {
+            if(confirm("Delete this note?")) await deleteDoc(doc(db, "todos", id));
+        };
+    </script>
+</body>
+</html>
